@@ -1,0 +1,36 @@
+# -----------------------------------------------------------------------------
+# terraform.tfvars.example - Dev environment
+# -----------------------------------------------------------------------------
+# Copy to terraform.tfvars and fill in your values:
+#   cp terraform.tfvars.example terraform.tfvars
+# -----------------------------------------------------------------------------
+
+# Required - Organization & Billing
+org_id          = "123456789012"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"
+# folder_id     = ""  # Optional: GCP Folder ID
+
+# Required - Project (must be globally unique)
+project_id   = "my-n8n-dev"
+project_name = "N8N Dev"
+
+# Region
+region = "southamerica-east1"
+
+# Cloud Run - Dev: scale to zero, smaller instances
+cloud_run_min_instances = 0
+cloud_run_max_instances = 2
+cloud_run_cpu           = "1"
+cloud_run_memory        = "512Mi"
+
+# Cloud SQL - Dev: smallest tier, no HA, no backups
+db_tier                        = "db-f1-micro"
+db_disk_size                   = 10
+db_availability_type           = "ZONAL"
+db_backup_enabled              = false
+db_backup_point_in_time_recovery = false
+db_deletion_protection         = false
+
+# Networking - Dev: no WAF, no custom domain
+# custom_domain = ""
+# enable_waf    = false

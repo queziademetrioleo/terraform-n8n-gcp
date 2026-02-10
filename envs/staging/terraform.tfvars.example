@@ -1,0 +1,39 @@
+# -----------------------------------------------------------------------------
+# terraform.tfvars.example - Staging environment
+# -----------------------------------------------------------------------------
+# Copy to terraform.tfvars and fill in your values:
+#   cp terraform.tfvars.example terraform.tfvars
+# -----------------------------------------------------------------------------
+
+# Required - Organization & Billing
+org_id          = "123456789012"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"
+# folder_id     = ""  # Optional: GCP Folder ID
+
+# Required - Project (must be globally unique)
+project_id   = "my-n8n-staging"
+project_name = "N8N Staging"
+
+# Region
+region = "southamerica-east1"
+
+# Application - Pin image version for staging
+# n8n_image_tag = "1.70.3"
+
+# Cloud Run - Staging: 1 instance always warm
+cloud_run_min_instances = 1
+cloud_run_max_instances = 3
+cloud_run_cpu           = "1"
+cloud_run_memory        = "1Gi"
+
+# Cloud SQL - Staging: backups enabled, no HA
+db_tier                        = "db-f1-micro"
+db_disk_size                   = 20
+db_availability_type           = "ZONAL"
+db_backup_enabled              = true
+db_backup_point_in_time_recovery = false
+db_deletion_protection         = true
+
+# Networking - Staging: optional WAF for testing
+# custom_domain = "n8n-staging.example.com"
+# enable_waf    = true

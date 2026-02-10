@@ -15,6 +15,10 @@ override.tf.json
 terraform.tfvars
 *.auto.tfvars
 
+# Plan files
+tfplan
+*.tfplan
+
 # IDE
 .idea/
 .vscode/

@@ -1,220 +1,197 @@
 # N8N on Google Cloud Platform - Terraform
 
-Infrastructure as Code para provisionar uma instancia N8N production-ready no GCP usando Cloud Run v2, Cloud SQL PostgreSQL e Secret Manager.
-
-**Do zero absoluto**: este Terraform cria o projeto GCP, ativa APIs, provisiona toda infra, e cria o bucket para seu proprio state. Nao precisa de nada pre-existente alem de uma conta GCP com billing.
+Infrastructure as Code para provisionar [N8N](https://n8n.io) no GCP do zero absoluto com ambientes isolados (dev, staging, prod).
 
 ## Arquitetura
 
 ```
-  +------------------------------------------------------------------+
-  |                     GCP Project (criado pelo Terraform)           |
-  |                                                                    |
-  |  +------------------+     +-----------------+                      |
-  |  |   Cloud Run v2   |---->| Secret Manager  |                      |
-  |  |   (n8nio/n8n)    |     | - DB password   |                      |
-  |  +--------+---------+     | - Encryption key|                      |
-  |           |               +-----------------+                      |
-  |           | Cloud SQL connector (Unix socket)                      |
-  |           |                                                        |
-  |  +--------+---------+     +-----------------+                      |
-  |  | Cloud SQL        |     | GCS Bucket      |                      |
-  |  | PostgreSQL 15    |     | (tfstate)       |                      |
-  |  +------------------+     +-----------------+                      |
-  +------------------------------------------------------------------+
+Internet → [Cloud Armor WAF] → [Global Load Balancer] → [Cloud Run v2] → [Cloud SQL PostgreSQL 15]
+                                                              ↕
+                                                       [Secret Manager]
 ```
 
-### Componentes
+**Recursos criados por ambiente:**
 
 | Recurso | Descricao |
-|---------|-----------|
-| **GCP Project** | Projeto dedicado criado automaticamente com billing vinculado |
-| **Cloud Run v2** | Servico serverless rodando a imagem oficial `n8nio/n8n` |
-| **Cloud SQL PostgreSQL 15** | Banco de dados gerenciado com backup automatico e PITR |
-| **Secret Manager** | Armazena senha do banco e chave de criptografia do N8N |
-| **Service Account** | Identidade dedicada com permissoes minimas (least privilege) |
-| **GCS Bucket** | Bucket para o Terraform state (criado dentro do novo projeto) |
-| **IAM** | Roles granulares: Cloud SQL Client, Secret Accessor, Logging, Monitoring |
+|---|---|
+| GCP Project | Projeto isolado por ambiente |
+| Cloud Run v2 | Container N8N (autoscaling, health probes) |
+| Cloud SQL PostgreSQL 15 | Banco de dados persistente (encriptado, backups) |
+| Secret Manager | Senha do banco + chave de criptografia N8N |
+| Service Account | SA dedicada com IAM least-privilege |
+| Artifact Registry | Mirror do Docker Hub (evita rate limits) |
+| GCS Bucket | Terraform remote state |
+| Cloud Armor WAF | Regras OWASP (opcional, recomendado para prod) |
+| Global Load Balancer | HTTPS + SSL gerenciado (opcional) |
 
-### Como funciona o deploy do zero
-
-O deploy usa uma estrategia de **2 fases** para resolver o problema do ovo-e-galinha (o bucket de state nao pode existir antes do projeto):
+## Estrutura do Projeto
 
 ```
-Fase 1: terraform init (local state) → terraform apply
-        Cria: projeto + APIs + SQL + Cloud Run + secrets + bucket GCS
-
-Fase 2: terraform init -migrate-state
-        Move o state local para o bucket GCS recem-criado
+.
+├── modules/
+│   └── n8n-platform/          # Modulo reutilizavel (todos os recursos)
+│       ├── versions.tf        # Constraints de providers
+│       ├── project.tf         # Projeto GCP + APIs
+│       ├── iam.tf             # Service account + IAM bindings
+│       ├── secrets.tf         # Secret Manager + geracao de senhas
+│       ├── registry.tf        # Artifact Registry Docker Hub mirror
+│       ├── database.tf        # Cloud SQL PostgreSQL
+│       ├── application.tf     # Cloud Run v2 service
+│       ├── loadbalancer.tf    # Cloud Armor WAF + GCLB (condicional)
+│       ├── storage.tf         # GCS bucket para Terraform state
+│       ├── variables.tf       # Inputs do modulo
+│       └── outputs.tf         # Outputs do modulo
+├── envs/
+│   ├── dev/                   # Ambiente de desenvolvimento
+│   │   ├── main.tf            # Provider + chamada do modulo
+│   │   ├── backend.tf         # Configuracao do state backend
+│   │   ├── variables.tf       # Defaults especificos do ambiente
+│   │   ├── outputs.tf         # Proxy dos outputs
+│   │   └── terraform.tfvars.example
+│   ├── staging/               # Ambiente de staging
+│   │   └── ...                # Mesma estrutura do dev
+│   └── prod/                  # Ambiente de producao
+│       └── ...                # Mesma estrutura do dev
+├── bootstrap.sh               # Script de deploy automatizado
+├── .gitignore
+└── README.md
 ```
 
-O `bootstrap.sh` automatiza tudo isso em um unico comando.
+## Defaults por Ambiente
 
-### Seguranca
+| Parametro | Dev | Staging | Prod |
+|---|---|---|---|
+| Min instances | 0 (scale to zero) | 1 | 1 |
+| Max instances | 2 | 3 | 5 |
+| CPU / Memoria | 1 / 512Mi | 1 / 1Gi | 2 / 2Gi |
+| DB tier | db-f1-micro | db-f1-micro | db-f1-micro |
+| DB disponibilidade | ZONAL | ZONAL | REGIONAL (HA) |
+| Backups | Desabilitado | Habilitado | Habilitado + PITR |
+| Protecao de exclusao | Nao | Sim | Sim |
+| WAF | Nao | Nao | Sim |
+| Tag da imagem | latest | latest | **Deve fixar versao** |
 
-- Senha do banco gerada automaticamente (32 caracteres) e armazenada no Secret Manager
-- Chave de criptografia do N8N gerada automaticamente e armazenada no Secret Manager
-- Conexao Cloud Run -> Cloud SQL via Cloud SQL connector (Unix socket, sem IP exposto)
-- SSL obrigatorio no Cloud SQL (`ENCRYPTED_ONLY`)
-- Service Account dedicada com principio do menor privilegio
-- Sem chaves de servico (usa Workload Identity nativo do Cloud Run)
-- Protecao contra exclusao acidental do Cloud SQL e do projeto
-- Provider sem project default (o projeto nao existe no init)
+## Quick Start
 
-## Pre-requisitos
+### Pre-requisitos
 
-1. [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.5.0
-2. [Google Cloud SDK](https://cloud.google.com/sdk/docs/install) (`gcloud`)
-3. Uma conta GCP com permissoes de:
-   - Criar projetos na organizacao (`roles/resourcemanager.projectCreator`)
-   - Vincular billing accounts (`roles/billing.user`)
+- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.5.0
+- [gcloud CLI](https://cloud.google.com/sdk/docs/install) autenticado
+- Organizacao GCP com billing habilitado
+- Permissoes: `roles/resourcemanager.projectCreator` + `roles/billing.user`
 
-Nao precisa de projeto pre-existente. Nao precisa de bucket pre-existente.
-
-## Passo a passo
-
-### 1. Autenticar no GCP
+### 1. Autenticar
 
 ```bash
 gcloud auth login
 gcloud auth application-default login
 ```
 
-### 2. Configurar variaveis
+### 2. Configurar Ambiente
 
 ```bash
+# Escolha seu ambiente
+cd envs/dev
+
+# Copie e edite o exemplo
 cp terraform.tfvars.example terraform.tfvars
+# Edite terraform.tfvars com seus valores:
+#   - org_id          → gcloud organizations list
+#   - billing_account → gcloud billing accounts list
+#   - project_id      → ID unico que voce escolhe (6-30 chars, lowercase)
 ```
 
-Edite `terraform.tfvars` com seus valores. Variaveis obrigatorias:
+### 3. Deploy
 
-```hcl
-org_id          = "123456789012"        # gcloud organizations list
-billing_account = "AAAAAA-BBBBBB-CCCCCC" # gcloud billing accounts list
-project_id      = "minha-empresa-n8n"    # ID desejado (voce escolhe!)
-```
-
-> **Nota sobre `project_id`**: voce escolhe o ID que quer para o projeto. O Terraform vai CRIAR um projeto com esse ID. Ele nao precisa existir antes.
-
-### 3. Deploy automatico (recomendado)
+**Opcao A: Automatizado (recomendado)**
 
 ```bash
+# Da raiz do repositorio
 chmod +x bootstrap.sh
-./bootstrap.sh
+./bootstrap.sh dev
 ```
 
-O script vai:
-1. Validar pre-requisitos (terraform, gcloud, autenticacao, tfvars)
-2. `terraform init` com state local
-3. `terraform plan` + pedir confirmacao
-4. `terraform apply` (cria tudo: projeto, infra, bucket)
-5. Migrar o state para o bucket GCS recem-criado
-6. Limpar state local
+O script faz tudo automaticamente:
+1. `terraform init` com state local
+2. `terraform apply` (cria todos os recursos)
+3. Migra o state para o bucket GCS recem-criado
 
-### 4. Deploy manual (alternativa)
-
-Se preferir rodar passo a passo:
+**Opcao B: Manual**
 
 ```bash
-# Fase 1: Criar tudo com state local
+cd envs/dev
+
+# Fase 1: State local
 terraform init
-terraform plan
-terraform apply
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
 
 # Fase 2: Migrar state para GCS
-# Edite backend.tf: descomente o bloco "gcs" e remova o bloco "local"
-# Substitua <PROJECT_ID> pelo seu project_id
+# Edite backend.tf: descomente o bloco "gcs", preencha o project-id
 terraform init -migrate-state
-
-# Limpar state local
-rm -f terraform.tfstate terraform.tfstate.backup
 ```
 
-### 5. Acessar o N8N
-
-Apos o deploy, a URL do Cloud Run sera exibida no output. Acesse para criar sua conta admin.
+### 4. Acessar N8N
 
 ```bash
-terraform output cloud_run_url
+terraform output n8n_url
 ```
 
-## Variaveis
+Abra a URL e crie sua conta admin.
 
-### Obrigatorias
+## Deploy Multi-Ambiente
 
-| Variavel | Descricao | Como obter |
-|----------|-----------|------------|
-| `org_id` | ID da organizacao GCP | `gcloud organizations list` |
-| `billing_account` | Conta de billing GCP | `gcloud billing accounts list` |
-| `project_id` | ID desejado para o novo projeto | Voce escolhe (6-30 chars, lowercase) |
+Cada ambiente e totalmente isolado (projetos GCP separados, bancos separados, state separado):
 
-### Opcionais (com defaults)
-
-| Variavel | Default | Descricao |
-|----------|---------|-----------|
-| `region` | `southamerica-east1` | Regiao GCP |
-| `app_name` | `n8n` | Prefixo para nomes de recursos |
-| `n8n_image` | `docker.io/n8nio/n8n:latest` | Imagem Docker do N8N |
-| `cloud_run_min_instances` | `1` | Minimo de instancias (evita cold start) |
-| `cloud_run_max_instances` | `5` | Maximo de instancias |
-| `cloud_run_cpu` | `1` | CPUs por instancia |
-| `cloud_run_memory` | `1Gi` | Memoria por instancia |
-| `db_tier` | `db-f1-micro` | Tier do Cloud SQL |
-| `db_availability_type` | `ZONAL` | Tipo de disponibilidade (`REGIONAL` para HA) |
-| `custom_domain` | `""` | Dominio customizado |
-| `db_deletion_protection` | `true` | Protecao contra exclusao |
-
-Veja `variables.tf` para a lista completa com validacoes.
-
-## Estrutura dos arquivos
-
-```
-terraform-n8n-gcp/
-├── backend.tf                  # Backend config (local → GCS via bootstrap)
-├── bootstrap.sh                # Script de deploy automatico do zero
-├── main.tf                     # Toda a infraestrutura (10 secoes)
-├── outputs.tf                  # Outputs uteis pos-deploy
-├── provider.tf                 # Provider Google (sem project default)
-├── terraform.tfvars.example    # Exemplo de variaveis
-├── variables.tf                # Variaveis com validacao
-├── versions.tf                 # Constraints de versao
-└── .gitignore                  # Ignora state, tfvars, .terraform/
+```bash
+./bootstrap.sh dev      # Deploy dev
+./bootstrap.sh staging  # Deploy staging
+./bootstrap.sh prod     # Deploy producao
 ```
 
-## Sugestoes de melhorias enterprise
+Apos o deploy inicial, altere com:
 
-### Monitoramento e alertas
-- Configurar Cloud Monitoring alerting policies (CPU, memoria, latencia, erros 5xx)
-- Criar dashboards customizados para metricas do N8N
-- Integrar com PagerDuty/Opsgenie para alertas criticos
+```bash
+cd envs/<env>
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
+```
 
-### CI/CD
-- Pipeline no Cloud Build ou GitHub Actions para `terraform plan` em PRs
-- `terraform apply` automatico na branch main apos aprovacao
-- Validacao com `terraform validate` e `tflint` no CI
+## Habilitando WAF (Producao)
 
-### Versionamento de imagem
-- Usar tags especificas em vez de `latest` (ex: `n8nio/n8n:1.70.3`)
-- Automatizar atualizacao de versao via Dependabot ou Renovate
-- Manter politica de rollback com revisoes do Cloud Run
+No `terraform.tfvars`:
 
-### Logging
-- Configurar log sinks para BigQuery para analise de longo prazo
-- Criar metricas baseadas em logs para erros de workflows
-- Implementar log-based alerting para eventos criticos
+```hcl
+enable_waf    = true
+custom_domain = "n8n.seudominio.com"
+```
 
-### Backup e disaster recovery
-- Cloud SQL: backups automaticos ja configurados (30 retencoes + PITR)
-- Para DR cross-region: configurar read replicas em outra regiao
-- Exportar backups periodicos para outro projeto/bucket
+Apos o apply, aponte o registro DNS A do seu dominio para o IP do load balancer:
 
-### Rede e seguranca adicional
-- Cloud Armor WAF para protecao contra DDoS e OWASP Top 10
-- Identity-Aware Proxy (IAP) como camada adicional de autenticacao
-- VPC Service Controls para isolar o perimetro de dados
-- Private Service Connect para acesso sem IP publico
+```bash
+terraform output load_balancer_ip
+```
 
-### Custos
-- Configurar budgets e alerts no Billing
-- Usar committed use discounts para Cloud SQL
-- Revisar metricas de utilizacao para right-sizing periodico
+As regras OWASP do WAF comecam em **modo preview** (somente log). Revise os logs do Cloud Armor antes de ativar enforcement.
+
+## Seguranca
+
+- Senhas geradas automaticamente (32 caracteres) armazenadas no Secret Manager
+- Conexao Cloud Run → Cloud SQL via Unix socket (sem IP exposto)
+- SSL obrigatorio no Cloud SQL (`ENCRYPTED_ONLY`)
+- Service Account dedicada com principio do menor privilegio
+- Sem chaves de servico (Workload Identity nativo do Cloud Run)
+- Protecao contra exclusao acidental do Cloud SQL e do projeto
+- Provider sem project default (o projeto nao existe no init)
+
+## Notas Importantes
+
+- **Chave de criptografia**: Faca backup! Credenciais do N8N nao podem ser descriptografadas sem ela.
+  ```bash
+  gcloud secrets versions access latest \
+    --secret=n8n-encryption-key \
+    --project=<seu-project-id>
+  ```
+- **Migracao de state**: Apos o bootstrap, o `backend.tf` atualizado deve ser commitado.
+- **Chicken-and-egg**: O bootstrap de 2 fases existe porque o bucket GCS para state nao pode existir antes do `terraform apply` criar ele.
+- **Conexao Cloud SQL**: Usa Unix socket via Cloud SQL connector (nao precisa de VPC connector).

@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# versions.tf - Terraform and provider version constraints
+# versions.tf - Provider version constraints for the n8n-platform module
 # -----------------------------------------------------------------------------
 
 terraform {
