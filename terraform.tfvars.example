@@ -21,38 +21,34 @@ project_id      = "my-company-n8n-prod"
 
 # ---------- Optional: Application ----------
 
-# app_name  = "n8n"
-# n8n_image = "docker.io/n8nio/n8n:1.70.3"  # Pin to a specific version in production
+# app_name      = "n8n"
+# n8n_image_tag = "1.73.1"  # Pin to specific version (default: "latest")
+# n8n_image     = ""         # Leave empty to use Artifact Registry mirror (recommended)
 
 # ---------- Optional: Cloud Run ----------
 
 # cloud_run_min_instances = 1
 # cloud_run_max_instances = 5
-# cloud_run_cpu           = "1"
-# cloud_run_memory        = "1Gi"
+# cloud_run_cpu           = "2"     # 2 vCPU recommended for production workflows
+# cloud_run_memory        = "2Gi"   # 2 GB recommended for production workflows
 # cloud_run_cpu_boost     = true
-# cloud_run_ingress       = "INGRESS_TRAFFIC_ALL"
 
-# ---------- Optional: Cloud SQL ----------
+# ---------- Optional: Cloud SQL (defaults are production-ready) ----------
 
-# db_tier                          = "db-custom-2-7680"  # 2 vCPU, 7.5 GB RAM for production
-# db_name                          = "n8n"
-# db_user                          = "n8n"
-# db_disk_size                     = 20
-# db_disk_autoresize               = true
-# db_availability_type             = "REGIONAL"          # HA for production
-# db_backup_enabled                = true
-# db_backup_point_in_time_recovery = true
-# db_deletion_protection           = true
+# db_tier              = "db-custom-2-7680"  # 2 vCPU, 7.5 GB RAM (default)
+# db_availability_type = "REGIONAL"          # HA with failover (default)
+# db_disk_size         = 20
+# db_deletion_protection = true
 
-# ---------- Optional: Domain ----------
+# ---------- Optional: Domain + WAF ----------
 
 # custom_domain = "n8n.mycompany.com"
+# enable_waf    = true  # Cloud Armor WAF + Global Load Balancer (requires custom_domain)
 
 # ---------- Optional: N8N ----------
 
 # n8n_encryption_key = ""  # Leave empty to auto-generate. Set only when migrating.
-# n8n_webhook_url    = ""  # Leave empty to use the Cloud Run URL
+# n8n_webhook_url    = ""  # Leave empty to use the Cloud Run / LB URL
 
 # ---------- Optional: Labels ----------
 

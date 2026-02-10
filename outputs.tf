@@ -7,8 +7,13 @@ output "project_id" {
   value       = google_project.n8n.project_id
 }
 
+output "n8n_url" {
+  description = "URL to access N8N (LB URL if WAF enabled, Cloud Run URL otherwise)"
+  value       = var.enable_waf && var.custom_domain != "" ? "https://${var.custom_domain}" : google_cloud_run_v2_service.n8n.uri
+}
+
 output "cloud_run_url" {
-  description = "Cloud Run service URL (use this to access N8N)"
+  description = "Cloud Run service URL (direct access; returns 403 when WAF is enabled)"
   value       = google_cloud_run_v2_service.n8n.uri
 }
 
@@ -25,11 +30,6 @@ output "cloud_sql_instance_name" {
 output "cloud_sql_connection_name" {
   description = "Cloud SQL connection name (used by Cloud SQL connector)"
   value       = google_sql_database_instance.n8n.connection_name
-}
-
-output "cloud_sql_ip" {
-  description = "Cloud SQL instance IP address"
-  value       = google_sql_database_instance.n8n.public_ip_address
 }
 
 output "service_account_email" {
@@ -52,9 +52,31 @@ output "terraform_state_bucket" {
   value       = google_storage_bucket.terraform_state.name
 }
 
+output "artifact_registry_url" {
+  description = "Artifact Registry URL for cached Docker Hub images"
+  value       = "${var.region}-docker.pkg.dev/${google_project.n8n.project_id}/${google_artifact_registry_repository.docker_hub.repository_id}"
+}
+
+output "n8n_image_used" {
+  description = "The full Docker image path used by Cloud Run"
+  value       = local.n8n_image
+}
+
+# ---------- Load Balancer outputs (only when WAF is enabled) ----------
+
+output "load_balancer_ip" {
+  description = "Global Load Balancer IP address (point your DNS A record here)"
+  value       = var.enable_waf ? google_compute_global_address.n8n[0].address : null
+}
+
+output "waf_policy_name" {
+  description = "Cloud Armor WAF policy name (check logs in Cloud Logging)"
+  value       = var.enable_waf ? google_compute_security_policy.n8n[0].name : null
+}
+
 output "custom_domain_dns_records" {
-  description = "DNS records to configure for the custom domain (if custom_domain is set)"
-  value       = var.custom_domain != "" ? google_cloud_run_domain_mapping.custom_domain[0].status[0].resource_records : []
+  description = "DNS records to configure for the custom domain"
+  value       = var.enable_waf && var.custom_domain != "" ? "Create an A record: ${var.custom_domain} → ${google_compute_global_address.n8n[0].address}" : (var.custom_domain != "" && !var.enable_waf ? "See google_cloud_run_domain_mapping status for CNAME records" : "No custom domain configured")
 }
 
 output "next_steps" {
@@ -64,7 +86,8 @@ output "next_steps" {
     N8N deployment complete!
     ============================================================
 
-    1. Access N8N at: ${google_cloud_run_v2_service.n8n.uri}
+    1. Access N8N at: ${var.enable_waf && var.custom_domain != "" ? "https://${var.custom_domain}" : google_cloud_run_v2_service.n8n.uri}
+       ${var.enable_waf ? "(Cloud Run direct URL is blocked — traffic goes through the Load Balancer)" : ""}
 
     2. On first access, create your admin account.
 
@@ -72,12 +95,9 @@ output "next_steps" {
        - DB Password:      ${google_secret_manager_secret.db_password.secret_id}
        - Encryption Key:   ${google_secret_manager_secret.n8n_encryption_key.secret_id}
 
-    ${var.custom_domain != "" ? "4. Configure DNS records for ${var.custom_domain} as shown in custom_domain_dns_records output." : "4. To set up a custom domain, set the custom_domain variable and re-apply."}
+    ${var.enable_waf && var.custom_domain != "" ? "4. Point DNS A record: ${var.custom_domain} → ${google_compute_global_address.n8n[0].address}\n       SSL certificate will auto-provision after DNS propagation (up to 60 min).\n       Check status: gcloud compute ssl-certificates list --project ${var.project_id}" : var.custom_domain != "" ? "4. Configure DNS records for ${var.custom_domain} as shown in custom_domain_dns_records output." : "4. To set up a custom domain, set custom_domain and enable_waf variables."}
 
-    5. For production hardening, consider:
-       - Setting up Cloud Armor WAF
-       - Enabling Identity-Aware Proxy (IAP)
-       - Configuring alerting policies in Cloud Monitoring
+    ${var.enable_waf ? "5. Cloud Armor WAF rules are in PREVIEW mode (log-only).\n       Monitor logs, then set preview = false in loadbalancer.tf to enforce.\n       Logs: resource.type=\"network_security_policy\" in Cloud Logging" : "5. For production hardening, set enable_waf = true with a custom_domain."}
     ============================================================
   EOT
 }

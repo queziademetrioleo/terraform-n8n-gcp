@@ -68,9 +68,15 @@ variable "app_name" {
 }
 
 variable "n8n_image" {
-  description = "Docker image for N8N (use a specific tag for production)"
+  description = "Full Docker image path override. Leave empty to use the Artifact Registry mirror (recommended, avoids Docker Hub rate limits)."
   type        = string
-  default     = "docker.io/n8nio/n8n:latest"
+  default     = ""
+}
+
+variable "n8n_image_tag" {
+  description = "N8N image tag (used when n8n_image is empty). Pin to a specific version in production."
+  type        = string
+  default     = "latest"
 }
 
 # ---------- Cloud Run ----------
@@ -129,9 +135,9 @@ variable "cloud_run_ingress" {
 # ---------- Cloud SQL ----------
 
 variable "db_tier" {
-  description = "Cloud SQL machine tier (e.g., db-f1-micro for dev, db-custom-2-7680 for production)"
+  description = "Cloud SQL machine tier (db-f1-micro for dev/test, db-custom-2-7680 for production)"
   type        = string
-  default     = "db-f1-micro"
+  default     = "db-custom-2-7680"
 }
 
 variable "db_name" {
@@ -159,9 +165,9 @@ variable "db_disk_autoresize" {
 }
 
 variable "db_availability_type" {
-  description = "Cloud SQL availability type (ZONAL or REGIONAL for HA)"
+  description = "Cloud SQL availability type (ZONAL for dev/test, REGIONAL for production HA)"
   type        = string
-  default     = "ZONAL"
+  default     = "REGIONAL"
 
   validation {
     condition     = contains(["ZONAL", "REGIONAL"], var.db_availability_type)
@@ -205,6 +211,12 @@ variable "custom_domain" {
   description = "Optional custom domain for the Cloud Run service. Leave empty to use the default Cloud Run URL."
   type        = string
   default     = ""
+}
+
+variable "enable_waf" {
+  description = "Enable Cloud Armor WAF + Global Load Balancer in front of Cloud Run. Requires custom_domain to be set. Adds DDoS protection and OWASP Top 10 rules."
+  type        = bool
+  default     = false
 }
 
 # ---------- N8N Configuration ----------

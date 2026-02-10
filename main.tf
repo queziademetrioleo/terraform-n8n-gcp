@@ -120,6 +120,9 @@ resource "random_password" "n8n_encryption_key" {
 locals {
   db_password        = random_password.db_password.result
   n8n_encryption_key = var.n8n_encryption_key != "" ? var.n8n_encryption_key : random_password.n8n_encryption_key.result
+
+  # Image resolution: user override > Artifact Registry mirror
+  n8n_image = var.n8n_image != "" ? var.n8n_image : "${var.region}-docker.pkg.dev/${var.project_id}/docker-hub/n8nio/n8n:${var.n8n_image_tag}"
 }
 
 # -----------------------------------------------------------------------------
@@ -165,7 +168,34 @@ resource "google_secret_manager_secret_version" "n8n_encryption_key" {
 }
 
 # -----------------------------------------------------------------------------
-# 6. CLOUD SQL - PostgreSQL instance with private networking
+# 6. ARTIFACT REGISTRY - Docker Hub mirror (avoids rate limits)
+# -----------------------------------------------------------------------------
+# Remote repository that caches Docker Hub images locally in your project.
+# First pull proxies to Docker Hub; subsequent pulls use the cache.
+# Cloud Run pulls from here instead of Docker Hub directly.
+# -----------------------------------------------------------------------------
+
+resource "google_artifact_registry_repository" "docker_hub" {
+  project       = google_project.n8n.project_id
+  location      = var.region
+  repository_id = "docker-hub"
+  description   = "Remote repository mirroring Docker Hub (avoids rate limits)"
+  format        = "DOCKER"
+  mode          = "REMOTE_REPOSITORY"
+
+  remote_repository_config {
+    docker_repository {
+      public_repository = "DOCKER_HUB"
+    }
+  }
+
+  labels = var.labels
+
+  depends_on = [google_project_service.apis["artifactregistry.googleapis.com"]]
+}
+
+# -----------------------------------------------------------------------------
+# 7. CLOUD SQL - PostgreSQL instance with secure configuration
 # -----------------------------------------------------------------------------
 
 resource "google_sql_database_instance" "n8n" {
@@ -259,7 +289,7 @@ resource "google_sql_user" "n8n" {
 }
 
 # -----------------------------------------------------------------------------
-# 7. CLOUD RUN v2 - N8N application service
+# 8. CLOUD RUN v2 - N8N application service
 # -----------------------------------------------------------------------------
 
 resource "google_cloud_run_v2_service" "n8n" {
@@ -267,7 +297,9 @@ resource "google_cloud_run_v2_service" "n8n" {
   project  = google_project.n8n.project_id
   name     = var.app_name
   location = var.region
-  ingress  = var.cloud_run_ingress
+
+  # When WAF is enabled, only accept traffic from the Global Load Balancer
+  ingress = var.enable_waf ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : var.cloud_run_ingress
 
   labels = var.labels
 
@@ -288,7 +320,7 @@ resource "google_cloud_run_v2_service" "n8n" {
     }
 
     containers {
-      image = var.n8n_image
+      image = local.n8n_image
 
       resources {
         limits = {
@@ -451,7 +483,8 @@ resource "google_cloud_run_v2_service" "n8n" {
     timeout = "600s"
 
     # Enforce max instance request concurrency
-    max_instance_request_concurrency = 80
+    # N8N is single-threaded Node.js; 40 avoids event loop saturation
+    max_instance_request_concurrency = 40
 
     labels = var.labels
   }
@@ -470,11 +503,12 @@ resource "google_cloud_run_v2_service" "n8n" {
     google_sql_user.n8n,
     google_project_iam_member.cloud_run_sql_client,
     google_project_iam_member.cloud_run_secret_accessor,
+    google_artifact_registry_repository.docker_hub,
   ]
 }
 
 # -----------------------------------------------------------------------------
-# 8. IAM - Allow unauthenticated access to Cloud Run (N8N has its own auth)
+# 9. IAM - Allow unauthenticated access to Cloud Run (N8N has its own auth)
 # -----------------------------------------------------------------------------
 # N8N manages its own user authentication. Cloud Run must accept
 # unauthenticated HTTP requests so users can reach the N8N UI and webhooks.
@@ -489,7 +523,7 @@ resource "google_cloud_run_v2_service_iam_member" "public_access" {
 }
 
 # -----------------------------------------------------------------------------
-# 9. GCS BUCKET - Terraform remote state storage (created inside the new project)
+# 10. GCS BUCKET - Terraform remote state storage (created inside the new project)
 # -----------------------------------------------------------------------------
 # This bucket is created by Terraform itself during Phase 1 (local state).
 # After Phase 1, the bootstrap script migrates the state into this bucket.
@@ -528,11 +562,14 @@ resource "google_storage_bucket" "terraform_state" {
 }
 
 # -----------------------------------------------------------------------------
-# 10. CUSTOM DOMAIN MAPPING (optional)
+# 11. CUSTOM DOMAIN MAPPING (optional, only when WAF/LB is NOT enabled)
+# -----------------------------------------------------------------------------
+# When enable_waf = true, the domain is handled by the Global Load Balancer
+# (see loadbalancer.tf) and this resource is skipped.
 # -----------------------------------------------------------------------------
 
 resource "google_cloud_run_domain_mapping" "custom_domain" {
-  count = var.custom_domain != "" ? 1 : 0
+  count = var.custom_domain != "" && !var.enable_waf ? 1 : 0
 
   project  = google_project.n8n.project_id
   location = var.region
