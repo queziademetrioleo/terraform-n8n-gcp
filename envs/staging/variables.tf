@@ -39,6 +39,12 @@ variable "region" {
   default     = "southamerica-east1"
 }
 
+variable "project_deletion_policy" {
+  description = "Project deletion policy: DELETE allows terraform destroy, PREVENT blocks it"
+  type        = string
+  default     = "PREVENT"
+}
+
 # ---------- Application ----------
 
 variable "app_name" {

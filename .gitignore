@@ -3,7 +3,7 @@
 *.tfstate.*
 *.tfstate.backup
 .terraform/
-.terraform.lock.hcl
+# Note: .terraform.lock.hcl should be committed for reproducibility
 crash.log
 crash.*.log
 override.tf

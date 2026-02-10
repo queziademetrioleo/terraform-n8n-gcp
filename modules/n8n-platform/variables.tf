@@ -49,6 +49,17 @@ variable "environment" {
   }
 }
 
+variable "project_deletion_policy" {
+  description = "Project deletion policy: PREVENT (blocks destroy), DELETE (allows destroy), ABANDON (remove from state only)"
+  type        = string
+  default     = "PREVENT"
+
+  validation {
+    condition     = contains(["PREVENT", "DELETE", "ABANDON"], var.project_deletion_policy)
+    error_message = "project_deletion_policy must be one of: PREVENT, DELETE, ABANDON."
+  }
+}
+
 # ---------- Application ----------
 
 variable "app_name" {
@@ -152,7 +163,7 @@ variable "db_backup_enabled" {
 }
 
 variable "db_backup_point_in_time_recovery" {
-  description = "Enable point-in-time recovery"
+  description = "Enable point-in-time recovery (requires db_backup_enabled = true)"
   type        = bool
   default     = true
 }

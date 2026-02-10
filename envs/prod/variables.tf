@@ -39,6 +39,12 @@ variable "region" {
   default     = "southamerica-east1"
 }
 
+variable "project_deletion_policy" {
+  description = "Project deletion policy: PREVENT blocks terraform destroy (recommended for prod)"
+  type        = string
+  default     = "PREVENT"
+}
+
 # ---------- Application ----------
 
 variable "app_name" {
@@ -178,9 +184,9 @@ variable "custom_domain" {
 }
 
 variable "enable_waf" {
-  description = "Enable Cloud Armor WAF + Global Load Balancer (recommended for production)"
+  description = "Enable Cloud Armor WAF + Global Load Balancer (recommended for production, requires custom_domain)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 # ---------- N8N ----------

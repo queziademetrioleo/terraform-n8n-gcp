@@ -5,7 +5,7 @@
 resource "random_password" "db_password" {
   length           = 32
   special          = true
-  override_special = "!#$%&*()-_=+[]{}|:,.<>?"
+  override_special = "#%-_=+,."
 }
 
 resource "random_password" "n8n_encryption_key" {

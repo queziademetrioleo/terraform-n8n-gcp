@@ -11,7 +11,7 @@ resource "google_project" "this" {
 
   labels = local.labels
 
-  deletion_policy = "PREVENT"
+  deletion_policy = var.project_deletion_policy
 }
 
 # -----------------------------------------------------------------------------

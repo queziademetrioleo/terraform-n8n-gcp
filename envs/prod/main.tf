@@ -40,10 +40,11 @@ module "n8n" {
   folder_id       = var.folder_id
 
   # Project
-  project_id   = var.project_id
-  project_name = var.project_name
-  region       = var.region
-  environment  = "prod"
+  project_id              = var.project_id
+  project_name            = var.project_name
+  project_deletion_policy = var.project_deletion_policy
+  region                  = var.region
+  environment             = "prod"
 
   # Application
   app_name      = var.app_name

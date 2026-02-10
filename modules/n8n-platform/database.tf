@@ -71,6 +71,13 @@ resource "google_sql_database_instance" "this" {
     user_labels = local.labels
   }
 
+  lifecycle {
+    precondition {
+      condition     = !var.db_backup_point_in_time_recovery || var.db_backup_enabled
+      error_message = "db_backup_point_in_time_recovery requires db_backup_enabled = true."
+    }
+  }
+
   depends_on = [google_project_service.apis["sqladmin.googleapis.com"]]
 }
 

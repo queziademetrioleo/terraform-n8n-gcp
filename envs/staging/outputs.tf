@@ -49,6 +49,16 @@ output "load_balancer_ip" {
   value = module.n8n.load_balancer_ip
 }
 
+output "db_password_secret_id" {
+  value     = module.n8n.db_password_secret_id
+  sensitive = true
+}
+
+output "n8n_encryption_key_secret_id" {
+  value     = module.n8n.n8n_encryption_key_secret_id
+  sensitive = true
+}
+
 output "environment" {
   value = module.n8n.environment
 }
