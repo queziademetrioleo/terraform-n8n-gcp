@@ -38,7 +38,7 @@ locals {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "cloudresourcemanager.googleapis.com",
-    "vpcaccess.googleapis.com",
+    "storage.googleapis.com",
     "artifactregistry.googleapis.com",
   ]
 }
@@ -489,25 +489,47 @@ resource "google_cloud_run_v2_service_iam_member" "public_access" {
 }
 
 # -----------------------------------------------------------------------------
-# 9. CUSTOM DOMAIN MAPPING (optional)
+# 9. GCS BUCKET - Terraform remote state storage (created inside the new project)
+# -----------------------------------------------------------------------------
+# This bucket is created by Terraform itself during Phase 1 (local state).
+# After Phase 1, the bootstrap script migrates the state into this bucket.
+# See bootstrap.sh for the full automated flow.
 # -----------------------------------------------------------------------------
 
-resource "google_cloud_run_v2_service" "domain_mapping_placeholder" {
-  # This is a placeholder - Cloud Run v2 domain mapping is done via
-  # google_cloud_run_domain_mapping (v1 API) or via a Load Balancer.
-  # See outputs.tf for instructions on setting up a custom domain.
-  count = 0
-
+resource "google_storage_bucket" "terraform_state" {
   project  = google_project.n8n.project_id
-  name     = "placeholder"
+  name     = "${var.project_id}-tfstate"
   location = var.region
 
-  template {
-    containers {
-      image = "gcr.io/cloudrun/placeholder"
+  # Prevent accidental deletion of the state bucket
+  force_destroy = false
+
+  # Enable versioning so we can recover previous state files
+  versioning {
+    enabled = true
+  }
+
+  # Lifecycle rule: delete non-current versions after 30 days
+  lifecycle_rule {
+    condition {
+      num_newer_versions = 5
+    }
+    action {
+      type = "Delete"
     }
   }
+
+  # Uniform bucket-level access (recommended by Google)
+  uniform_bucket_level_access = true
+
+  labels = var.labels
+
+  depends_on = [google_project_service.apis["storage.googleapis.com"]]
 }
+
+# -----------------------------------------------------------------------------
+# 10. CUSTOM DOMAIN MAPPING (optional)
+# -----------------------------------------------------------------------------
 
 resource "google_cloud_run_domain_mapping" "custom_domain" {
   count = var.custom_domain != "" ? 1 : 0

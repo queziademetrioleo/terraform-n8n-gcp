@@ -1,18 +1,35 @@
 # -----------------------------------------------------------------------------
-# backend.tf - Remote state storage in Google Cloud Storage
+# backend.tf - Terraform state backend configuration
 # -----------------------------------------------------------------------------
-# The GCS bucket must be created before running terraform init.
-# Use the bootstrap script or create it manually:
 #
-#   gsutil mb -p <PROJECT_ID> -l <REGION> gs://<BUCKET_NAME>
-#   gsutil versioning set on gs://<BUCKET_NAME>
+# BOOTSTRAP FLOW (from absolute zero):
 #
-# Then update the bucket name below before running terraform init.
+#   Phase 1 - Local state (project doesn't exist yet):
+#     This file starts with a local backend. Terraform creates the GCP project,
+#     all resources, AND the GCS bucket for state — all using local state.
+#
+#   Phase 2 - Migrate to GCS (after first apply):
+#     The bootstrap.sh script automatically uncomments the GCS backend below
+#     and runs "terraform init -migrate-state" to move the state into the
+#     bucket that was just created.
+#
+# If you prefer to run manually, see the instructions in README.md.
 # -----------------------------------------------------------------------------
 
+# Phase 1: Local backend (used during initial bootstrap)
 terraform {
-  backend "gcs" {
-    bucket = "n8n-terraform-state-bucket"
-    prefix = "terraform/state"
+  backend "local" {
+    path = "terraform.tfstate"
   }
 }
+
+# Phase 2: Uncomment this block and remove the local backend above after
+# the first "terraform apply" completes. Then run:
+#   terraform init -migrate-state
+#
+# terraform {
+#   backend "gcs" {
+#     bucket = "<PROJECT_ID>-tfstate"   # Replace with: var.project_id + "-tfstate"
+#     prefix = "terraform/state"
+#   }
+# }

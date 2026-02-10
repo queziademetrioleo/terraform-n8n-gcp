@@ -47,6 +47,11 @@ output "n8n_encryption_key_secret_id" {
   value       = google_secret_manager_secret.n8n_encryption_key.secret_id
 }
 
+output "terraform_state_bucket" {
+  description = "GCS bucket name where Terraform state is stored"
+  value       = google_storage_bucket.terraform_state.name
+}
+
 output "custom_domain_dns_records" {
   description = "DNS records to configure for the custom domain (if custom_domain is set)"
   value       = var.custom_domain != "" ? google_cloud_run_domain_mapping.custom_domain[0].status[0].resource_records : []
