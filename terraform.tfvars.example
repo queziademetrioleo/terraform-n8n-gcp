@@ -1,0 +1,65 @@
+# =============================================================================
+# terraform.tfvars.example - Example variable values
+# =============================================================================
+# Copy this file to terraform.tfvars and fill in your values:
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# NEVER commit terraform.tfvars to version control (it's in .gitignore).
+# =============================================================================
+
+# ---------- Required ----------
+
+org_id          = "123456789012"
+billing_account = "AAAAAA-BBBBBB-CCCCCC"
+project_id      = "my-company-n8n-prod"
+
+# ---------- Optional: Project ----------
+
+# project_name = "N8N Automation Platform"
+# region       = "southamerica-east1"
+# folder_id    = "folders/123456789012"
+
+# ---------- Optional: Application ----------
+
+# app_name  = "n8n"
+# n8n_image = "docker.io/n8nio/n8n:1.70.3"  # Pin to a specific version in production
+
+# ---------- Optional: Cloud Run ----------
+
+# cloud_run_min_instances = 1
+# cloud_run_max_instances = 5
+# cloud_run_cpu           = "1"
+# cloud_run_memory        = "1Gi"
+# cloud_run_cpu_boost     = true
+# cloud_run_ingress       = "INGRESS_TRAFFIC_ALL"
+
+# ---------- Optional: Cloud SQL ----------
+
+# db_tier                          = "db-custom-2-7680"  # 2 vCPU, 7.5 GB RAM for production
+# db_name                          = "n8n"
+# db_user                          = "n8n"
+# db_disk_size                     = 20
+# db_disk_autoresize               = true
+# db_availability_type             = "REGIONAL"          # HA for production
+# db_backup_enabled                = true
+# db_backup_point_in_time_recovery = true
+# db_deletion_protection           = true
+
+# ---------- Optional: Domain ----------
+
+# custom_domain = "n8n.mycompany.com"
+
+# ---------- Optional: N8N ----------
+
+# n8n_encryption_key = ""  # Leave empty to auto-generate. Set only when migrating.
+# n8n_webhook_url    = ""  # Leave empty to use the Cloud Run URL
+
+# ---------- Optional: Labels ----------
+
+# labels = {
+#   managed-by  = "terraform"
+#   application = "n8n"
+#   environment = "production"
+#   team        = "platform"
+#   cost-center = "engineering"
+# }
