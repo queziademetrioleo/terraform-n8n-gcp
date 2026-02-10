@@ -135,9 +135,9 @@ variable "cloud_run_ingress" {
 # ---------- Cloud SQL ----------
 
 variable "db_tier" {
-  description = "Cloud SQL machine tier (db-f1-micro for dev/test, db-custom-2-7680 for production)"
+  description = "Cloud SQL machine tier (db-f1-micro to start, db-custom-2-7680 for production)"
   type        = string
-  default     = "db-custom-2-7680"
+  default     = "db-f1-micro"
 }
 
 variable "db_name" {
@@ -165,9 +165,9 @@ variable "db_disk_autoresize" {
 }
 
 variable "db_availability_type" {
-  description = "Cloud SQL availability type (ZONAL for dev/test, REGIONAL for production HA)"
+  description = "Cloud SQL availability type (ZONAL to start, REGIONAL for production HA)"
   type        = string
-  default     = "REGIONAL"
+  default     = "ZONAL"
 
   validation {
     condition     = contains(["ZONAL", "REGIONAL"], var.db_availability_type)
